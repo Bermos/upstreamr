@@ -434,6 +434,10 @@ func (r work) SetStatus(ctx context.Context, id string, st domain.WorkStatus) er
 	return mustAffect(r.q.ExecContext(ctx, `UPDATE work_items SET status = ?, updated_at = ? WHERE id = ?`, string(st), ts(time.Now().UTC()), id))
 }
 
+func (r work) Requeue(ctx context.Context, id string, readyAt time.Time) error {
+	return mustAffect(r.q.ExecContext(ctx, `UPDATE work_items SET status = 'queued', ready_at = ?, delivered_via = '', delivered_at = 0, updated_at = ? WHERE id = ?`, ts(readyAt), ts(time.Now().UTC()), id))
+}
+
 func (r work) MarkDelivered(ctx context.Context, id, via, url string, at time.Time) error {
 	return mustAffect(r.q.ExecContext(ctx, `UPDATE work_items SET delivered_via = ?, delivered_at = ?, session_url = CASE WHEN ? = '' THEN session_url ELSE ? END, updated_at = ? WHERE id = ?`,
 		via, ts(at), url, url, ts(at), id))

@@ -593,3 +593,22 @@ func (o OAuth) Exchange(ctx context.Context, code string) (string, string, error
 	}
 	return out.AccessToken, out.Scope, nil
 }
+
+// BranchSHA returns the commit a branch points at.
+func (c *Client) BranchSHA(ctx context.Context, repo, branch string) (string, error) {
+	var ref struct {
+		Object struct {
+			SHA string `json:"sha"`
+		} `json:"object"`
+	}
+	_, err := c.do(ctx, http.MethodGet, "/repos/"+repo+"/git/ref/heads/"+escapeSegments(branch), nil, &ref, nil)
+	return ref.Object.SHA, err
+}
+
+func escapeSegments(p string) string {
+	parts := strings.Split(p, "/")
+	for i, x := range parts {
+		parts[i] = url.PathEscape(x)
+	}
+	return strings.Join(parts, "/")
+}

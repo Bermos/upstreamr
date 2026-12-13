@@ -11,12 +11,16 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Bermos/upstreamr/internal/actions"
+	"github.com/Bermos/upstreamr/internal/agentapi"
 	"github.com/Bermos/upstreamr/internal/api"
 	"github.com/Bermos/upstreamr/internal/bus"
 	"github.com/Bermos/upstreamr/internal/config"
 	"github.com/Bermos/upstreamr/internal/creds"
 	"github.com/Bermos/upstreamr/internal/domain"
 	"github.com/Bermos/upstreamr/internal/gitcache"
+	"github.com/Bermos/upstreamr/internal/inbox"
+	"github.com/Bermos/upstreamr/internal/mcpserver"
 	"github.com/Bermos/upstreamr/internal/secrets"
 	"github.com/Bermos/upstreamr/internal/store"
 	"github.com/Bermos/upstreamr/internal/store/sqlite"
@@ -34,6 +38,9 @@ type App struct {
 	Creds     *creds.Provider
 	Git       *gitcache.Cache
 	Tracker   *tracker.Tracker
+	Actions   *actions.Service
+	Inbox     *inbox.Inbox
+	MCP       *mcpserver.Server
 	API       *api.Server
 	Log       *slog.Logger
 	Workspace *domain.Workspace
@@ -74,7 +81,16 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 		}
 		return id.Token
 	}
+	a.Actions = actions.New(db, a.Creds, a.Tracker, a.Bus, log.With("component", "actions"))
+	a.Inbox = inbox.New(db, a.Bus, box, a.Actions, log.With("component", "inbox"))
+	a.Tracker.Signals = a.Inbox
+	a.Actions.Notify = a.Inbox.Notify
+	a.MCP = mcpserver.New(db, a.Tracker, a.Actions, a.Inbox, log.With("component", "mcp"), cfg.PublicURL, api.Version)
+	api.ActionPreview = actions.Preview
+	api.SettingsChanged = a.Inbox.ScheduleChanged
 	a.API = &api.Server{Store: db, Cfg: cfg, Box: box, Creds: a.Creds, Tracker: a.Tracker, Bus: a.Bus, Log: log.With("component", "api"), Web: web.Dist()}
+	a.API.Ext = append(a.API.Ext, &agentapi.Ext{Store: db, Actions: a.Actions, Inbox: a.Inbox, Bus: a.Bus, Box: box, MCP: a.MCP, PublicURL: cfg.PublicURL, Log: log.With("component", "agentapi")})
+	a.workers = append(a.workers, a.Actions.Run, a.Inbox.Run)
 	if !cfg.Sync.Disabled {
 		a.workers = append(a.workers, a.Tracker.Run)
 	}

@@ -157,3 +157,4 @@ blockquote { margin: 0.4rem 0; padding: 0.4rem 0.6rem; border-left: 3px solid va
   .board { grid-auto-flow: row; grid-auto-columns: auto; }
   .preview { margin-left: 0; }
 }
+.grid2 label.row { flex-direction: row; align-items: center; color: var(--ink); }
