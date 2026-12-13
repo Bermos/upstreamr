@@ -4,6 +4,7 @@ package domain
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -266,6 +267,12 @@ const (
 	StateClosed LandingState = "closed"
 )
 
+// IsMerged reports a merged PR.
+func (s LandingState) IsMerged() bool { return s == StateMerged }
+
+// IsOpen reports an open or draft landing.
+func (s LandingState) IsOpen() bool { return s == StateOpen || s == StateDraft }
+
 // Landing is a PR or issue that carries all or part of an item.
 type Landing struct {
 	ID          string       `json:"id"`
@@ -385,21 +392,21 @@ const (
 
 // Action is anything upstreamr does to the outside world.
 type Action struct {
-	ID          string       `json:"id"`
-	WorkspaceID string       `json:"workspace_id"`
-	ItemID      string       `json:"item_id"`
-	Kind        string       `json:"kind"`
-	Tier        Tier         `json:"tier"`
-	Payload     []byte       `json:"payload"` // canonical json
-	ContentHash string       `json:"content_hash"`
-	Status      ActionStatus `json:"status"`
-	RequestedBy string       `json:"requested_by"` // agent:<id> | user:<id> | system
-	ApprovalID  string       `json:"approval_id,omitempty"`
-	Note        string       `json:"note,omitempty"` // rejection note
-	ResultURL   string       `json:"result_url,omitempty"`
-	Error       string       `json:"error,omitempty"`
-	CreatedAt   time.Time    `json:"created_at"`
-	UpdatedAt   time.Time    `json:"updated_at"`
+	ID          string          `json:"id"`
+	WorkspaceID string          `json:"workspace_id"`
+	ItemID      string          `json:"item_id"`
+	Kind        string          `json:"kind"`
+	Tier        Tier            `json:"tier"`
+	Payload     json.RawMessage `json:"payload"` // canonical json
+	ContentHash string          `json:"content_hash"`
+	Status      ActionStatus    `json:"status"`
+	RequestedBy string          `json:"requested_by"` // agent:<id> | user:<id> | system
+	ApprovalID  string          `json:"approval_id,omitempty"`
+	Note        string          `json:"note,omitempty"` // rejection note
+	ResultURL   string          `json:"result_url,omitempty"`
+	Error       string          `json:"error,omitempty"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
 }
 
 // Approval is one approval decision covering a batch of action hashes.
@@ -575,14 +582,14 @@ type BuildEntry struct {
 
 // Event is an immutable intake or audit event.
 type Event struct {
-	Seq         int64     `json:"seq"`
-	WorkspaceID string    `json:"workspace_id"`
-	Source      string    `json:"source"`
-	Type        string    `json:"type"`
-	ItemID      string    `json:"item_id,omitempty"`
-	DedupKey    string    `json:"-"`
-	Payload     []byte    `json:"payload"`
-	ReceivedAt  time.Time `json:"received_at"`
+	Seq         int64           `json:"seq"`
+	WorkspaceID string          `json:"workspace_id"`
+	Source      string          `json:"source"`
+	Type        string          `json:"type"`
+	ItemID      string          `json:"item_id,omitempty"`
+	DedupKey    string          `json:"-"`
+	Payload     json.RawMessage `json:"payload"`
+	ReceivedAt  time.Time       `json:"received_at"`
 }
 
 // Pause suspends inbox checks (vacation, focus time).

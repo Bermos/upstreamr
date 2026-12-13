@@ -1,7 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Home from './views/Home.vue'
+import Waiting from './views/Waiting.vue'
+import Board from './views/Board.vue'
+import Done from './views/Done.vue'
+import ItemDetail from './views/ItemDetail.vue'
+import Settings from './views/Settings.vue'
 
-export default createRouter({
-  history: createWebHistory(),
-  routes: [{ path: '/', name: 'home', component: Home }],
-})
+export const routes = [
+  { path: '/', name: 'waiting', component: Waiting, meta: { title: 'Waiting for you' } },
+  { path: '/board', name: 'board', component: Board, meta: { title: 'In flight' } },
+  { path: '/done', name: 'done', component: Done, meta: { title: 'Done' } },
+  { path: '/items/:id', name: 'item', component: ItemDetail, props: true },
+  { path: '/settings', name: 'settings', component: Settings, meta: { title: 'Settings' } },
+]
+
+export default createRouter({ history: createWebHistory(), routes })

@@ -8,16 +8,14 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/Bermos/upstreamr/internal/api"
+	"github.com/Bermos/upstreamr/internal/app"
 	"github.com/Bermos/upstreamr/internal/config"
 	"github.com/Bermos/upstreamr/internal/store/sqlite"
-	"github.com/Bermos/upstreamr/web"
 )
 
 var version = "dev"
@@ -114,26 +112,11 @@ func serve(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	db, err := openStore(ctx, cfg)
+	api.Version = version
+	a, err := app.New(ctx, cfg, slog.Default())
 	if err != nil {
 		return err
 	}
-	defer db.Close()
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
-	mux.Handle("/", api.SPA(web.Dist()))
-
-	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutdown)
-	}()
-	slog.Info("upstreamr listening", "addr", cfg.Listen, "public_url", cfg.PublicURL, "version", version)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	defer a.Close()
+	return a.Run(ctx)
 }
