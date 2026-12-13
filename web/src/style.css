@@ -1,0 +1,6 @@
+:root { font-family: system-ui, sans-serif; color: #0f172a; background: #f8fafc; }
+body { margin: 0; }
+.topbar { display: flex; gap: 1rem; align-items: center; padding: .75rem 1rem; background: #0f172a; }
+.brand { color: #38bdf8; font-weight: 700; text-decoration: none; }
+.content { padding: 1rem; max-width: 1200px; margin: 0 auto; }
+.muted { color: #64748b; }
