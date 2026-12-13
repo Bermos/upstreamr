@@ -525,8 +525,8 @@ Suggested first milestone: L1 plus the MCP read tools from L2. That gives agents
 2. **L3 build mode.** Should the default be `merge` (stable SHAs) or `replay` (linear carry stack)? The recommendation is `merge` until the carry stack gets long.
 3. **Channels.** Does a Go stdio server with the experimental `claude/channel` capability register cleanly, and is it worth asking for an org allowlist entry instead of the development flag? This needs a spike before L3.
 4. **Routine caps and cost.** At about 40 changes and several reviews a day, does debouncing keep us comfortably inside the hourly caps? This should be measured during L2.
-5. **Multiple humans.**
-6. **Project polling interval.** How often should a Claude Project's scheduled task check its inbox? Every 30 minutes during working hours is the starting point. It trades latency against usage, and can be tuned per project. The design allows several members per workspace. Does red-tier approval stay with the PR author only, or can a teammate approve?
+5. **Multiple humans.** The design allows several members per workspace. Does red-tier approval stay with the PR author only, or can a teammate approve?
+6. **Project polling interval.** How often should a Claude Project's scheduled task check its inbox? Every 30 minutes during working hours is the starting point. It trades latency against usage, and can be tuned per project.
 
 ---
 
