@@ -216,6 +216,8 @@ type Work interface {
 	Ready(ctx context.Context, agentID string, now time.Time, urgentOnly bool, limit int) ([]domain.WorkItem, error)
 	List(ctx context.Context, workspaceID string, status []domain.WorkStatus, limit int) ([]domain.WorkItem, error)
 	SetStatus(ctx context.Context, id string, st domain.WorkStatus) error
+	// Requeue puts a claimed item back in the queue, ready at readyAt.
+	Requeue(ctx context.Context, id string, readyAt time.Time) error
 	MarkDelivered(ctx context.Context, id, via, sessionURL string, at time.Time) error
 	// PendingPush returns ready queued items that have not been pushed yet.
 	PendingPush(ctx context.Context, now time.Time) ([]domain.WorkItem, error)

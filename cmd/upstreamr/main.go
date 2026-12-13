@@ -14,6 +14,7 @@ import (
 
 	"github.com/Bermos/upstreamr/internal/api"
 	"github.com/Bermos/upstreamr/internal/app"
+	"github.com/Bermos/upstreamr/internal/channel"
 	"github.com/Bermos/upstreamr/internal/config"
 	"github.com/Bermos/upstreamr/internal/store/sqlite"
 )
@@ -26,6 +27,8 @@ Usage:
   upstreamr serve   [-config upstreamr.yaml]   run API, MCP, dashboard and workers
   upstreamr migrate [-config upstreamr.yaml]   apply database migrations and exit
   upstreamr backup  [-config upstreamr.yaml] -o FILE   write a consistent database copy
+  upstreamr channel [-server URL] [-token TOKEN]   stdio Claude Code channel for an agent's inbox
+                    (env UPSTREAMR_URL and UPSTREAMR_TOKEN)
   upstreamr version
 `
 
@@ -43,6 +46,8 @@ func main() {
 		err = migrate(args)
 	case "backup":
 		err = backup(args)
+	case "channel":
+		err = runChannel(args)
 	case "version":
 		fmt.Println(version)
 	case "help", "-h", "--help":
@@ -119,4 +124,25 @@ func serve(args []string) error {
 	}
 	defer a.Close()
 	return a.Run(ctx)
+}
+
+func runChannel(args []string) error {
+	fs := flag.NewFlagSet("channel", flag.ExitOnError)
+	server := fs.String("server", os.Getenv("UPSTREAMR_URL"), "upstreamr base URL")
+	token := fs.String("token", "", "agent token (prefer UPSTREAMR_TOKEN)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *token == "" {
+		*token = os.Getenv("UPSTREAMR_TOKEN")
+	}
+	if *server == "" || *token == "" {
+		return errors.New("channel: -server (or UPSTREAMR_URL) and UPSTREAMR_TOKEN are required")
+	}
+	// stdout carries the MCP protocol, so logs go to stderr
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	sh := &channel.Shim{Server: *server, Token: *token, In: os.Stdin, Out: os.Stdout, Log: log}
+	return sh.Run(ctx)
 }

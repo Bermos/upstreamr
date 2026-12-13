@@ -223,3 +223,12 @@ func qint(r *http.Request, key string, def int) int {
 	}
 	return def
 }
+
+// Authed wraps a handler with session authentication (for extensions).
+func (s *Server) Authed(fn http.HandlerFunc) http.Handler { return s.authed(fn) }
+
+// By names the signed-in user for audit entries.
+func By(r *http.Request) string { return by(r) }
+
+// QInt reads an integer query parameter.
+func QInt(r *http.Request, key string, def int) int { return qint(r, key, def) }

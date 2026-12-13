@@ -3,7 +3,7 @@
     <img src="/icon.svg" alt="" width="56" height="56" />
     <h1>upstreamr</h1>
     <p class="muted">Track changes and issues from fork to upstream.</p>
-    <a class="btn primary" href="/auth/github/login?next=/">Sign in with GitHub</a>
+    <a class="btn primary" :href="loginURL">Sign in with GitHub</a>
     <button v-if="devLogin" class="btn" @click="dev">Local dev sign-in</button>
     <p v-if="error" class="error">{{ error }}</p>
   </div>
@@ -15,6 +15,7 @@ import { api } from '../lib/api.js'
 
 const devLogin = ref(location.hostname === 'localhost' || location.hostname === '127.0.0.1')
 const error = ref('')
+const loginURL = '/auth/github/login?next=' + encodeURIComponent(location.pathname + location.search)
 async function dev() {
   try {
     await api.post('/auth/dev-login')
