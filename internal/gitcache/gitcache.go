@@ -26,6 +26,9 @@ type Cache struct {
 	Dir string
 	// Token returns a credential for fetch/push. It may return "".
 	Token func() string
+	// Ident returns the name and email used for commits upstreamr creates
+	// (integration builds). It may be nil.
+	Ident func() (name, email string)
 
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
@@ -83,6 +86,7 @@ func (r *Repo) git(ctx context.Context, stdin []byte, args ...string) ([]byte, e
 	full := append([]string{"-C", r.Path}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	cmd.Env = append(cmd.Env, r.identEnv()...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -92,6 +96,18 @@ func (r *Repo) git(ctx context.Context, stdin []byte, args ...string) ([]byte, e
 		return stdout.Bytes(), &GitError{Args: redact(args), Stderr: strings.TrimSpace(stderr.String()), Err: err}
 	}
 	return stdout.Bytes(), nil
+}
+
+// identEnv sets a committer (and default author) identity so commit-tree
+// works without a git config.
+func (r *Repo) identEnv() []string {
+	name, email := "upstreamr", "upstreamr@localhost"
+	if r.c.Ident != nil {
+		if n, e := r.c.Ident(); n != "" && e != "" {
+			name, email = n, e
+		}
+	}
+	return []string{"GIT_COMMITTER_NAME=" + name, "GIT_COMMITTER_EMAIL=" + email, "GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + email}
 }
 
 // GitError carries git's stderr.
@@ -454,6 +470,7 @@ func (r *Repo) CherryPick(ctx context.Context, onto, commit string) (string, []s
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Path}, args...)...)
 	cmd.Stdin = bytes.NewReader(msg)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(cmd.Env, r.identEnv()...)
 	if len(a) == 3 {
 		cmd.Env = append(cmd.Env, "GIT_AUTHOR_NAME="+a[0], "GIT_AUTHOR_EMAIL="+a[1], "GIT_AUTHOR_DATE="+a[2])
 	}

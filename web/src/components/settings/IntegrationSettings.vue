@@ -2,7 +2,7 @@
   <div class="stack">
     <section class="block">
       <h2>Integration targets</h2>
-      <p class="muted small">A fork branch that production deploys from. upstreamr checks which changes it contains by patch-id, and flags drift.</p>
+      <p class="muted small">A fork branch that production deploys from. upstreamr checks which changes it contains by patch-id, and flags drift. With "Rebuild from desired set" on, upstreamr derives the branch itself: it builds candidates on <code>&lt;branch&gt;-next</code>, and promotes one after fork CI is green and the promotion is approved.</p>
       <article v-for="t in targets" :key="t.id" class="target">
         <form class="grid2" @submit.prevent="save(t)">
           <label>Fork<select v-model="t.repo_id"><option v-for="r in forks" :key="r.id" :value="r.id">{{ r.full_name }}</option></select></label>
@@ -17,6 +17,7 @@
             <span class="muted small">head {{ (t.head_sha || '').slice(0, 8) }}</span>
           </div>
         </form>
+        <IntegrationBuilds v-if="t.id && t.reconcile" :target="t" />
       </article>
       <button class="btn" :disabled="!forks.length" @click="targets.push({ repo_id: forks[0]?.id, branch: 'integration', base_ref: 'upstream/main', environment: 'prod', build_mode: 'merge', reconcile: false })">Add target</button>
       <p v-if="error" class="error">{{ error }}</p>
@@ -27,6 +28,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../../lib/api.js'
+import IntegrationBuilds from '../IntegrationBuilds.vue'
 
 const targets = ref([])
 const repos = ref([])

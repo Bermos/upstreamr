@@ -35,6 +35,7 @@ const nav = computed(() => [
   { to: '/', label: 'Waiting', badge: waiting.value || null },
   { to: '/board', label: 'In flight' },
   { to: '/done', label: 'Done' },
+  { to: '/insights', label: 'Insights' },
   { to: '/settings', label: 'Settings' },
 ])
 

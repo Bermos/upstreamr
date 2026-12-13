@@ -729,3 +729,11 @@ func (s *Service) RequestAway(ctx context.Context, ws, itemID, repo string, numb
 	s.Kick()
 	return a, nil
 }
+
+// ApproveSystem approves a pending action on behalf of a policy.
+func (s *Service) ApproveSystem(ctx context.Context, a *domain.Action, why string) error {
+	if err := s.Store.Actions().Transition(ctx, a.ID, domain.ActionPending, domain.ActionPending); err != nil {
+		return err
+	}
+	return s.autoApprove(ctx, a, why)
+}
