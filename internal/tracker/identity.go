@@ -558,3 +558,21 @@ func (t *Tracker) appendEvent(ctx context.Context, ws, itemID, typ string, paylo
 func SortItems(items []domain.Item) {
 	sort.Slice(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })
 }
+
+// TargetGit resolves an integration target to its git network and the
+// mirror refs of its branch and base.
+func (t *Tracker) TargetGit(ctx context.Context, tg *domain.IntegrationTarget) (g *gitcache.Repo, fork *domain.Repo, tipRef, baseRef string, err error) {
+	fork, err = t.Store.Repos().Get(ctx, tg.RepoID)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+	var upstream *domain.Repo
+	if fork.UpstreamRepoID != "" {
+		upstream, _ = t.Store.Repos().Get(ctx, fork.UpstreamRepoID)
+	}
+	g, err = t.Network(ctx, fork)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+	return g, fork, refFor(fork, upstream, tg.Branch), refFor(fork, upstream, tg.BaseRef), nil
+}

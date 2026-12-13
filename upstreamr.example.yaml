@@ -1,0 +1,61 @@
+# upstreamr configuration. Copy to upstreamr.yaml (ignored by git).
+# Secrets come from environment variables, see docs/setup.md.
+listen: ":8080"
+public_url: "https://upstreamr.example.com"
+data_dir: "/data"
+
+github:
+  client_id: "Ov23li..."            # OAuth App client id
+  allowed_logins: ["your-github-login"]
+  # scopes: "read:user repo"        # if any fork is private
+
+workspace: "default"
+
+# Repos are declared by full name; ids are resolved on first sync.
+# A fork's upstream is detected from GitHub when omitted.
+repos:
+  - name: your-login/incubator-devlake
+    role: fork
+    upstream: apache/incubator-devlake
+  - name: your-login/incubator-devlake-website
+    role: fork
+    upstream: apache/incubator-devlake-website
+  - name: your-login/incubator-devlake-helm-chart
+    role: fork
+    upstream: apache/incubator-devlake-helm-chart
+
+integration:
+  - repo: your-login/incubator-devlake
+    branch: integration
+    base: upstream/main
+    environment: prod
+    build: merge          # or replay
+    reconcile: false      # true: derive the branch from the desired set (L3)
+
+# Categories: regex on changed file paths ($1 etc. allowed). Without a match
+# the conventional-commit scope is used.
+categories:
+  - match: "^backend/plugins/([a-z0-9_]+)/"
+    category: "$1"
+  - match: "^charts/"
+    category: helm
+
+schedule:
+  time_zone: Europe/Zurich
+  work_days: [1, 2, 3, 4, 5]
+  work_start_hour: 8
+  work_end_hour: 18
+  work_interval_minutes: 15
+  off_interval_minutes: 60
+
+policies:
+  amber_auto_approve: true
+  require_fork_approval: true
+  require_green_ci: true
+  approval_ttl_hours: 24
+
+agents:
+  - name: DevLake project
+    client_kind: claude-project
+    delivery: none
+    default: true

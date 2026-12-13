@@ -21,6 +21,8 @@ import (
 	"github.com/Bermos/upstreamr/internal/gitcache"
 	"github.com/Bermos/upstreamr/internal/inbox"
 	"github.com/Bermos/upstreamr/internal/mcpserver"
+	"github.com/Bermos/upstreamr/internal/opsapi"
+	"github.com/Bermos/upstreamr/internal/reconcile"
 	"github.com/Bermos/upstreamr/internal/secrets"
 	"github.com/Bermos/upstreamr/internal/store"
 	"github.com/Bermos/upstreamr/internal/store/sqlite"
@@ -41,6 +43,7 @@ type App struct {
 	Actions   *actions.Service
 	Inbox     *inbox.Inbox
 	MCP       *mcpserver.Server
+	Reconcile *reconcile.Reconciler
 	API       *api.Server
 	Log       *slog.Logger
 	Workspace *domain.Workspace
@@ -74,6 +77,13 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 		return nil, fmt.Errorf("seed workspace: %w", err)
 	}
 	a.Workspace = ws
+	a.Git.Ident = func() (string, string) {
+		id, err := a.Creds.For(context.Background(), ws.ID)
+		if err != nil || id.Login == "" {
+			return "", ""
+		}
+		return id.Login, id.Login + "@users.noreply.github.com"
+	}
 	a.Git.Token = func() string {
 		id, err := a.Creds.For(context.Background(), ws.ID)
 		if err != nil {
@@ -90,7 +100,12 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 	api.SettingsChanged = a.Inbox.ScheduleChanged
 	a.API = &api.Server{Store: db, Cfg: cfg, Box: box, Creds: a.Creds, Tracker: a.Tracker, Bus: a.Bus, Log: log.With("component", "api"), Web: web.Dist()}
 	a.API.Ext = append(a.API.Ext, &agentapi.Ext{Store: db, Actions: a.Actions, Inbox: a.Inbox, Bus: a.Bus, Box: box, MCP: a.MCP, PublicURL: cfg.PublicURL, Log: log.With("component", "agentapi")})
+	a.Reconcile = reconcile.New(db, a.Tracker, a.Actions, a.Creds, a.Bus, a.Inbox, log.With("component", "reconcile"))
+	a.API.Ext = append(a.API.Ext, &opsapi.Ext{Store: db, Tracker: a.Tracker, Actions: a.Actions, Reconciler: a.Reconcile, Bus: a.Bus, DeployToken: cfg.DeployToken, Workspace: ws.ID})
 	a.workers = append(a.workers, a.Actions.Run, a.Inbox.Run)
+	if !cfg.Sync.Disabled {
+		a.workers = append(a.workers, a.Reconcile.Run)
+	}
 	if !cfg.Sync.Disabled {
 		a.workers = append(a.workers, a.Tracker.Run)
 	}
