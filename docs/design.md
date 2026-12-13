@@ -392,7 +392,7 @@ How the agent learns about its inbox depends on the client. Each agent token rec
 
 | Client | Delivery | How it works |
 |--------|----------|--------------|
-| **Claude Projects** (claude.ai) | **Pull** (default) | The project has upstreamr connected as a remote MCP connector, and a recurring scheduled task (for example every 30 minutes during working hours) whose prompt is: *"Call `next_work_items` on upstreamr. For each item, call `get_item`, do what it asks, and queue anything outward with `request_action`."* An empty inbox costs one cheap tool call. upstreamr pushes nothing, so this works with no Claude-side API at all. The project's coordinator can hand each item to a thread of its own, so a review that lands days later gets a home without a dummy PR. |
+| **Claude Projects** (claude.ai) | **Pull** (default) | The project has upstreamr connected as a remote MCP connector, and recurring scheduled tasks that follow the workspace's check schedule (section 11.3) and whose prompt is: *"Call `next_work_items` on upstreamr. For each item, call `get_item`, do what it asks, and queue anything outward with `request_action`."* An empty inbox costs one cheap tool call. upstreamr pushes nothing, so this works with no Claude-side API at all. The project's coordinator can hand each item to a thread of its own, so a review that lands days later gets a home without a dummy PR. |
 | **Claude Code, cloud** | **Push: `routine` fire** | One "upstreamr handler" scheduled task with the fork repos attached and only an API trigger. upstreamr calls `/fire` with **only an opaque work-item id** as `text`, never review content. The session fetches the content over authenticated MCP, so the untrusted-payload wrapper doesn't matter and nothing sensitive sits in the trigger. The returned session URL is stored and shown on the item. Coalescing keeps runs under the hourly caps. |
 | **Claude Code, local or self-hosted worker** | **Push: `channel`** | `upstreamr channel` is a small stdio MCP server, shipped in the same binary, that declares `claude/channel`. It subscribes to the service over SSE for the agent's inbox and forwards each work item as `<channel source="upstreamr" item="…">` into the running session. Custom channels currently need the development flag or an org allowlist entry, and a Go server with this experimental capability needs a spike. |
 | **Any other MCP agent** | **Pull** | `next_work_items(wait≤50s)` long-polls, so any agent with a loop or a scheduler can use it. |
@@ -403,6 +403,39 @@ Push adapters only speed things up. The inbox is always the source of truth, so 
 **Leases** prevent two sessions from working the same item. `claim_item` takes a renewable lease (for example 30 minutes). A claimed work item isn't delivered again until the lease expires.
 
 **Watch item:** if Claude Code or Claude Projects ship an API to post into an existing session or thread, it becomes one more delivery adapter. Nothing else in the design changes.
+
+### 11.3 Check schedule, pauses and away notices
+
+Pull clients check their inbox on a schedule that the developer sets once in upstreamr.
+
+**Defaults**
+
+| Period | Check interval |
+|--------|----------------|
+| Working hours (default Mon–Fri, 08:00–18:00, in the developer's time zone) | Every **15 minutes** |
+| Outside working hours, weekends included | Every **hour** |
+| Pause (vacation, leave, focus time) | No checks, or one daily digest if enabled |
+
+Working hours, weekdays, both intervals and the time zone are configurable per workspace, and an agent can override them.
+
+**How a Claude Project follows the schedule.** upstreamr can't change a project's scheduled tasks itself. It publishes the schedule instead. `get_check_schedule` returns cron expressions (for the defaults: `*/15 8-17 * * 1-5` for working hours, `0 0-7,18-23 * * 1-5` and `0 * * * 0,6` for the rest) plus the time zone and any pause windows. The project's setup creates matching scheduled tasks from it. When the schedule changes, upstreamr queues a `schedule_changed` work item, so the project re-syncs on its next check. upstreamr also enforces the schedule on its side. An off-hours check returns only work items marked urgent, and everything else waits for the next working-hours check. A check that comes too early costs one empty call, never duplicate work.
+
+**Pauses.** A pause has a start, an end and an optional note. It is set from the dashboard, in one tap from the phone ("away until Monday"), or from a calendar later. During a pause:
+
+- Work items still queue, but no push adapter fires and pull checks return nothing, unless the developer allowed a daily digest.
+- Agents can keep working on green actions if the developer chooses "agents keep going". Red and amber items wait in *Waiting for you*.
+- Approvals don't expire during the pause. Their 24-hour expiry restarts when the pause ends, so nothing goes stale while the developer is away.
+- When the pause ends, the dashboard opens on a catch-up view of what arrived.
+
+**Optional away notice.** A pause can also tell other people the developer is away. Every channel is opt-in:
+
+| Audience | How | Tier |
+|----------|-----|------|
+| Agents | `whoami` and `get_item` report `developer_away_until`, so agents don't expect a quick approval and can plan around it. | Internal, automatic |
+| Upstream reviewers | When a maintainer comments on an open upstream PR or issue during the pause, upstreamr drafts a short reply ("Thanks, I'm away until 5 Jan and will follow up then"). It is posted at most once per landing per pause. | **Red.** It speaks for the developer in public, so the text is approved once when the pause is set, and only that exact template (content hash) can be sent. |
+| GitHub profile | Set the GitHub user status to busy, with the return date. | Needs the `user` OAuth scope and GitHub's GraphQL `changeUserStatus`, so it is the last to build. |
+
+The away notice is off by default. Most upstream reviews can simply wait, and a public auto-reply should be a deliberate choice.
 
 ---
 
@@ -429,7 +462,8 @@ The tool set is deliberately small and agent-agnostic. It describes upstreaming 
 
 | Tool | Purpose |
 |------|---------|
-| `whoami` | Agent, workspace, scopes, client kind. |
+| `whoami` | Agent, workspace, scopes, client kind, and `developer_away_until` during a pause. |
+| `get_check_schedule` | The check schedule as cron expressions plus time zone and pause windows (section 11.3). |
 | `next_work_items(wait≤50s)` | The agent's inbox (section 11.2). Returns at once if anything is queued, otherwise long-polls briefly. |
 | `list_items(filter)` | Changes and issues by kind, condition, category, repo, "needs agent", "claimed by me". |
 | `get_item(id)` | The dossier: intent, decision log, landings (with states and URLs), linked items, conditions, open feedback, pending actions, recent timeline. For changes also revisions. |
@@ -526,7 +560,6 @@ Suggested first milestone: L1 plus the MCP read tools from L2. That gives agents
 3. **Channels.** Does a Go stdio server with the experimental `claude/channel` capability register cleanly, and is it worth asking for an org allowlist entry instead of the development flag? This needs a spike before L3.
 4. **Routine caps and cost.** At about 40 changes and several reviews a day, does debouncing keep us comfortably inside the hourly caps? This should be measured during L2.
 5. **Multiple humans.** The design allows several members per workspace. Does red-tier approval stay with the PR author only, or can a teammate approve?
-6. **Project polling interval.** How often should a Claude Project's scheduled task check its inbox? Every 30 minutes during working hours is the starting point. It trades latency against usage, and can be tuned per project.
 
 ---
 
